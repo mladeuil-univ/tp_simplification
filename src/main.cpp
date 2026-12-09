@@ -1,71 +1,14 @@
 #include "polyscope/polyscope.h"
-#include <fstream>
-#include "polyscope/point_cloud.h"
-#include "nanoflann.hpp"
+#include "polyscope/surface_mesh.h"
+#include "obj_reader.h"
 
-
-using namespace nanoflann;
-
-struct GLMVectorAdaptor {
-    const std::vector<glm::vec3>& pts;
-
-    GLMVectorAdaptor(const std::vector<glm::vec3>& pts)
-            : pts(pts) {}
-
-    inline size_t kdtree_get_point_count() const {
-        return pts.size();
-    }
-
-    inline float kdtree_get_pt(const size_t idx, const size_t dim) const {
-        return pts[idx][dim];
-    }
-
-    template <class BBOX>
-    bool kdtree_get_bbox(BBOX&) const {
-        return false;
-    }
-};
-
-using KDTree = nanoflann::KDTreeSingleIndexAdaptor<
-        nanoflann::L2_Simple_Adaptor<float, GLMVectorAdaptor>,
-        GLMVectorAdaptor,
-        3
->;
-
-std::vector<glm::vec3> readPointCloud(const std::string & path) {
-
-    std::ifstream file(path);
-
-    std::vector<glm::vec3> points;
-
-    double x, y, z;
-    while (file >> x >> y >> z) {
-        points.emplace_back(x, y, z);
-    }
-    return points;
-}
-void readPointCloud(
-        const std::string& path,
-        std::vector<glm::vec3>& points,
-        std::vector<glm::vec3>& normals)
-{
-    std::ifstream file(path);
-
-    double x, y, z;
-    double nx, ny, nz;
-
-    while (file >> x >> y >> z >> nx >> ny >> nz)
-    {
-        points.emplace_back(x, y, z);
-        normals.emplace_back(nx, ny, nz);
-    }
-}
 
 void callback() {
 
     ImGui::PushItemWidth(100);
     ImGuiIO &io = ImGui::GetIO();
-    if (ImGui::Button("cool geometry process")) {
+    if (ImGui::Button("cool geometry process"))
+    {
 
 
     }
@@ -82,38 +25,13 @@ int main(int argc, char **argv) {
     polyscope::init();
 
 
-    std::vector<glm::vec3> points;
-    std::vector<glm::vec3> normals;
+    std::vector<glm::vec3> vertices;
+    std::vector<std::vector<int>> faces;
 
-    readPointCloud("../data/points/points_normals/bunny.xyz", points, normals);
-    auto ps = polyscope::registerPointCloud("input ps",points);
-    ps->addVectorQuantity("normals", normals);
-    ps->resetTransform();
+    readOBJ("../data/mesh/bunny.obj", vertices, faces);
+    auto mesh = polyscope::registerSurfaceMesh("input mesh", vertices, faces);
+    mesh->resetTransform();
 
-    KDTree tree(3,GLMVectorAdaptor(points), nanoflann::KDTreeSingleIndexAdaptorParams(10));
-    tree.buildIndex();
-
-    glm::vec3 query = points[0];
-
-    const size_t k = 10;
-    std::vector<size_t> indices(k);
-    std::vector<float> distances(k);
-    nanoflann::KNNResultSet<float> resultSet(k);
-    resultSet.init(indices.data(), distances.data());
-
-    tree.findNeighbors(
-            resultSet,
-            &query[0],
-            nanoflann::SearchParameters()
-    );
-
-    for (size_t j = 0; j < resultSet.size(); ++j)
-    {
-        size_t neighbor = indices[j];
-        float dist2 = distances[j];
-
-        std::cout << neighbor << "  " << dist2 << '\n';
-    }
     // Add the callback
     polyscope::state::userCallback = callback;
 
